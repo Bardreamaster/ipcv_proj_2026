@@ -178,8 +178,7 @@ for label in P2B_STEPS:
     mean, std, runs = summary("dev_p2_" + slug(label.split(":")[0]))
     p2_runs[label] = runs
     p2_rows.append({"step": label, "val acc mean (%)": mean, "std": std,
-                    "final train acc (%)": np.mean([r["history"][-1]["train_acc"] for r in runs]),
-                    "minutes / run": np.mean([r["minutes"] for r in runs])})
+                    "final train acc (%)": np.mean([r["history"][-1]["train_acc"] for r in runs])})
 p2 = pd.DataFrame(p2_rows).set_index("step")
 plot_curves({"Part 1 full model": abl_runs["full model"], "2A ResNet-18, Part 1 recipe": p2_runs["2A (Part 1 recipe)"]},
             "Part 1 vs 2A: train (dashed) and validation (solid) accuracy", metrics=("eval_acc", "train_acc"))
