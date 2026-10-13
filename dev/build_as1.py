@@ -54,13 +54,13 @@ TARGETS = sorted(glob.glob(f"{DATA_DIR}/target_set/*.jpg"), key=natural_key)
 print(f"{len(REFS)} reference images, {len(TARGETS)} target images, size {REFS['1euro'].shape}")
 show([REFS[d] for d in DENOMS], DENOMS, cols=8, size=2.2)
 
-examples = [f"{DATA_DIR}/target_set/image_{i}.jpg" for i in (96, 24, 40)]
+examples = [f"{DATA_DIR}/target_set/image_{i}.jpg" for i in (96, 24, 40, 85)]
 pairs, titles = [], []
 for p in examples:
     raw = cv2.imread(p)
     pairs += [raw, load_target(p)]
     titles += [os.path.basename(p) + " as stored", "red/blue swapped"]
-show(pairs, titles, cols=6, size=2.6)
+show(pairs, titles, cols=4, size=3.6)
 """))
 
 cells.append(md("""
@@ -275,7 +275,7 @@ cells.append(md("""
 
 **What does not.**
 * **10 / 20 / 50 cent and 1 / 2 / 5 cent inside a group.** Neighbouring denominations differ by only 8–15 % in diameter, about as much as the camera height varies between photos (σ_s ≈ 17 %). When an image has no bimetallic coin and only one coin of a group, the denomination is essentially decided by the prior. A cue independent of size would be needed: the 20 cent has a notched ("Spanish flower") edge and the numbers 1/2/5/10/20/50 could be matched with templates or SIFT against the reference set. We tried the notched-edge idea (7th harmonic of the rim profile) but the measured rim is too noisy at this resolution.
-* **Tilted views** (`image_85`): coins are ellipses, the fitted circles are too large for some coins, and the core/ring regions are misplaced. Fitting ellipses to the rim points improved this image but not the data set on average, so it was not kept.
+* **Tilted views** (`image_85`): coins are ellipses, the fitted circles are too large for some coins, and the core/ring regions are misplaced. We tried fitting ellipses to the rim points: the size consistency inside images did not improve clearly (mean spread of log-scale 0.039 → 0.037, median 0.023 → 0.032), so the simpler circle model was kept.
 * **Colour** around the copper/gold threshold depends on illumination and on oxidation (old copper coins become dark brown, old gold coins olive). A coin with hue near the threshold (e.g. the 50 cent of `image_96`, hue 67°) can fall on the wrong side.
 * **Optimistic evaluation.** The design was developed by looking at the target images (there is no separate validation set), so the accuracies above are likely somewhat optimistic.
 """))
