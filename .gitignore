@@ -10,3 +10,5 @@ assignment2/data
 assignment2/outputs/
 assignment2/results
 dev/logs/
+dev/label_review/img/
+dev/label_review/index.html
