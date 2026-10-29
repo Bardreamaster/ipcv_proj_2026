@@ -434,7 +434,7 @@ P2B_INPUTS = {
     "224 x 336 aspect-preserving": {"res": 224, "width": 336},
 }
 
-# earlier runs, re-used when the same recipe comes up again
+# runs of the preliminary experiments, re-used when the same recipe comes up again
 _KNOWN_P2 = {"p2_2a__part_1_recipe": P2A_RECIPE, "p2_b1": dict(P2A_RECIPE, lr=1e-4, head_lr=1e-3),
              "p2_b5": dict(P2A_RECIPE, res=448)}
 _TAG_KEYS = {"optimizer": "", "lr": "lr", "head_lr": "hlr", "weight_decay": "wd", "epochs": "ep",

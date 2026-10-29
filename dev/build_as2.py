@@ -25,7 +25,7 @@ cells = [info] + list(orig.cells[:2])
 cells.append(md("""
 # Setup
 
-All the code is in this notebook. Every training run stores its history and weights in `results/`; when the notebook is executed again the runs already present there are loaded instead of re-trained (delete the folder to train everything from scratch: the runs shown here add up to about 18 hours of training on an RTX 5090, but 3–6 runs were trained at the same time because data loading, not the GPU, is the bottleneck: the Part 2B search, the input-shape comparison and their final runs, 9 of those hours, took 2.5 hours of wall-clock time).
+All the code is in this notebook. Every training run stores its history and weights in `results/`; when the notebook is executed again the runs already present there are loaded instead of re-trained (delete the folder to train everything from scratch: the runs add up to about 18 hours on an RTX 5090, measured with 3–6 runs sharing the GPU, so the wall-clock time is much lower).
 """))
 cells.append(code(seg["setup"]))
 cells.append(md("""
@@ -123,12 +123,12 @@ cells.append(orig.cells[2])
 cells.append(md("""
 ## Part 1: network
 
-The network is a small **MobileNetV2-style** CNN written with `nn.Conv2d`, `nn.BatchNorm2d`, `nn.ReLU6`, `nn.Linear` (no torchvision model). Its building block is the **inverted residual**:
+The network is a small **MobileNetV2-style** CNN written with `nn.Conv2d`, `nn.BatchNorm2d`, `nn.ReLU6`, `nn.Linear` (no torchvision model). Its building block is the **inverted residual** with a linear bottleneck (Sandler et al., 2018):
 
 1. a 1×1 convolution *expands* the channels by a factor *t* = 4,
 2. a 3×3 **depthwise** convolution (one filter per channel) does the spatial filtering at ~1/9 of the cost of a dense 3×3 convolution,
 3. a 1×1 *linear* projection (no ReLU, so that information in the low-dimensional bottleneck is not destroyed) goes back to a few channels,
-4. a **residual connection** adds the input when the shapes match.
+4. a **residual connection** (He et al., 2016) adds the input when the shapes match.
 
 With 2.2 M parameters it is a small network, which matters when training from scratch on only 3,334 training images (6,667 for the final run). Global average pooling and dropout 0.2 come before the 100-way classifier.
 
@@ -196,7 +196,7 @@ print(f"Part 1, test accuracy: {p1_test[0]:.2f} ± {p1_test[1]:.2f} %  (seeds: {
 
 cells.append(orig.cells[3])
 cells.append(md("""
-ResNet-18 from `torchvision.models` with `ResNet18_Weights.IMAGENET1K_V1`; the 1000-way ImageNet classifier is replaced by a new `nn.Linear(512, 100)`. All layers are fine-tuned.
+ResNet-18 (He et al., 2016) from `torchvision.models` with `ResNet18_Weights.IMAGENET1K_V1`; the 1000-way ImageNet classifier is replaced by a new `nn.Linear(512, 100)`. All layers are fine-tuned.
 
 ### Part 2A: the Part 1 recipe
 
@@ -267,7 +267,7 @@ A batch is a single tensor, so all images in it must have the same size; a squar
 * **(a) 224 × 224 square centre crop** (used so far).
 * **(b) 224 × 336, aspect-preserving**: evaluation resizes the whole banner-free image to 224 × 336; training uses `RandomResizedCrop((224, 336), scale=(0.25, 1), ratio=(1.2, 1.8))` with the same flip and colour jitter. 1.5 × the pixels of (a).
 
-**Not re-run: larger inputs.** Fine-grained recognition on FGVC-Aircraft is commonly done at 448 px (Lin et al., 2015; Cui et al., 2018), to put more pixels on the small details that separate variants. In an earlier experiment, 448 × 448 inputs with the 2A hyper-parameters reached 80.5 ± 0.5 % on `val` (2A at 224 px: 70.2 %), the largest single improvement we found. With the new hyper-parameters, 448 × 448 and 448 × 672 (4 × and 6 × the pixels of (a), and the same factor in training time) were **not run for lack of time**; that result is only a reference from a different recipe and is not used for any choice below.
+**Not re-run: larger inputs.** Fine-grained recognition on FGVC-Aircraft is commonly done at 448 px (Lin et al., 2015; Cui et al., 2018), to put more pixels on the small details that separate variants. A preliminary run with the 2A hyper-parameters and 448 × 448 inputs reached 80.5 ± 0.5 % on `val` (2A at 224 px: 70.2 %), the largest single improvement we found. With the new hyper-parameters, 448 × 448 and 448 × 672 inputs (4 × and 6 × the pixels and training time of (a)) were **not run for lack of time**, so that number is only a reference and is not used below.
 """))
 cells.append(code("""
 in_rows, p2b_in, _ = p2b_inputs()
@@ -276,8 +276,8 @@ inp = pd.DataFrame([{"input": r["candidate"], "run": r["run"], "val acc mean (%)
                      "pixels (x 224²)": r["recipe"]["res"] * (r["recipe"]["width"] or r["recipe"]["res"]) / 224 ** 2,
                      "chosen": r["chosen"]} for r in in_rows])
 display(inp.round(2))
-b5, _ = dev_runs({**P2A_RECIPE, "res": 448})  # earlier experiment (cached run "dev_p2_b5")
-print("reference, earlier experiment (2A hyper-parameters, 448 x 448): val "
+b5, _ = dev_runs({**P2A_RECIPE, "res": 448})  # preliminary run (cached as "dev_p2_b5")
+print("reference, preliminary run (2A hyper-parameters, 448 x 448): val "
       f"{np.mean([r['final_eval_acc'] for r in b5]):.2f} ± {np.std([r['final_eval_acc'] for r in b5]):.2f} %")
 plot_stage({r["candidate"]: r["runs"] for r in in_rows}, "Input shape, with the selected 2B hyper-parameters")
 """))
@@ -328,6 +328,8 @@ cells.append(D("conclusion"))
 cells.append(md("""
 ## References
 
+* M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, L.-C. Chen. *MobileNetV2: Inverted Residuals and Linear Bottlenecks.* CVPR 2018.
+* K. He, X. Zhang, S. Ren, J. Sun. *Deep Residual Learning for Image Recognition.* CVPR 2016.
 * S. Maji, E. Rahtu, J. Kannala, M. Blaschko, A. Vedaldi. *Fine-Grained Visual Classification of Aircraft.* arXiv:1306.5151, 2013 (the dataset).
 * A. C. Wilson, R. Roelofs, M. Stern, N. Srebro, B. Recht. *The Marginal Value of Adaptive Gradient Methods in Machine Learning.* NeurIPS 2017.
 * S. Kornblith, J. Shlens, Q. V. Le. *Do Better ImageNet Models Transfer Better?* CVPR 2019.
