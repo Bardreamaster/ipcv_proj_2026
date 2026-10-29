@@ -121,7 +121,7 @@ def plot_curves(groups, title, metrics=("eval_acc",), ylabel="accuracy (%)"):
 
 cells.append(orig.cells[2])
 cells.append(md("""
-## Part 1 — network
+## Part 1: network
 
 The network is a small **MobileNetV2-style** CNN written with `nn.Conv2d`, `nn.BatchNorm2d`, `nn.ReLU6`, `nn.Linear` (no torchvision model). Its building block is the **inverted residual**:
 
@@ -144,7 +144,7 @@ rows.append({"variant": "ResNet-18 (Part 2)", "parameters (M)": count_params(mak
 pd.DataFrame(rows).round(2)
 """))
 cells.append(md("""
-### Part 1 — learning rate
+### Part 1: learning rate
 
 Training recipe: AdamW, batch 64, weight decay 0.05, 5 warm-up epochs + cosine schedule over 150 epochs, label smoothing 0.1, augmentation as above, 224 px input. The learning rate is the most important hyper-parameter of this recipe, so it was chosen first, on the validation split.
 """))
@@ -155,7 +155,7 @@ plot_curves(sweep, "Part 1: learning rate (train on train, evaluate on val)", me
 """))
 cells.append(D("p1_lr"))
 cells.append(md("""
-### Part 1 — ablation study
+### Part 1: ablation study
 
 Each variant removes one component of the full model and keeps everything else identical (same recipe, same number of epochs, 2 seeds). Accuracies are on the validation split.
 """))
@@ -180,7 +180,7 @@ plot_curves({k: abl_runs[k] for k in ("full model", "no data augmentation", "sta
 """))
 cells.append(D("p1_ablation"))
 cells.append(md("""
-### Part 1 — test accuracy
+### Part 1: test accuracy
 
 The full model is retrained with the same recipe on `trainval` (2 seeds) and evaluated once on `test`.
 """))
@@ -198,7 +198,7 @@ cells.append(orig.cells[3])
 cells.append(md("""
 ResNet-18 from `torchvision.models` with `ResNet18_Weights.IMAGENET1K_V1`; the 1000-way ImageNet classifier is replaced by a new `nn.Linear(512, 100)`. All layers are fine-tuned.
 
-### Part 2A — the Part 1 recipe
+### Part 2A: the Part 1 recipe
 
 Exactly the hyper-parameters of the best Part 1 model: AdamW, lr 4e-3 for all layers, weight decay 0.05, 150 epochs with 5 warm-up epochs, label smoothing 0.1, same augmentation, 224 px.
 """))
@@ -231,15 +231,15 @@ plot_curves({"2A ResNet-18, Part 1 recipe": p2a_runs},
 """))
 cells.append(D("p2a"))
 cells.append(md("""
-### Part 2B — tuning the training hyper-parameters
+### Part 2B: tuning the training hyper-parameters
 
 The input stays **224 × 224** (the input shape is pre-processing, not a training hyper-parameter, and is studied separately below). The search is **greedy, one group of hyper-parameters at a time**: each stage tries a few values on top of the best recipe found so far (2A at the start), and the candidate with the best mean validation accuracy over 2 seeds becomes the new best recipe. The current best is always one of the candidates ("keep"), so a change is adopted only if it helps. If a value at the edge of a grid wins, the grid is extended once in that direction. The stages follow the usual order of importance of the hyper-parameters (the learning rate first: Smith, 2017):
 
-* **S1 — optimizer and learning rate.** AdamW with lr ∈ {1e-3, 2e-3, 4e-3 (= 2A)}, weight decay 0.05, and SGD with Nesterov momentum 0.9 and weight decay 1e-4 with lr ∈ {0.003, 0.01, 0.03}. AdamW was chosen in Part 1 for training from scratch, but SGD with momentum is the standard optimizer for fine-tuning ImageNet models (Kornblith et al., 2019, use it for all their fine-tuning experiments, FGVC-Aircraft included) and adaptive methods can generalise worse than SGD (Wilson et al., 2017). Li et al. (2020) show that the best fine-tuning learning rate depends on how far the target domain is from ImageNet, so it has to be searched rather than taken from a default. (In AdamW the weight decay is decoupled from the gradient step, Loshchilov & Hutter, 2019, so its value is not comparable with the SGD one.)
-* **S2 — learning rate of the new head.** The classifier starts from random weights while the backbone is pretrained: lower layers compute general features, the higher ones are more task-specific (Yosinski et al., 2014), which motivates *discriminative* learning rates (Howard & Ruder, 2018). Head lr = backbone lr vs 10 × backbone lr.
-* **S3 — weight decay**: × 1/3, × 1, × 3 the current value.
-* **S4 — length of the schedule**: 50, 100 or 150 epochs (warm-up scaled proportionally, at least 2 epochs). A pretrained network fits the training set quickly (see 2A), so a shorter cosine schedule may be enough.
-* **S5 — stronger regularisation**: none vs mixup (α = 0.2; Zhang et al., 2018) vs CutMix (α = 1, every batch; Yun et al., 2019). The network reaches ~100 % training accuracy, so mixing images and labels could reduce over-fitting. For mixed training batches the reported training accuracy counts a prediction as correct if it is the label with the larger weight. Label smoothing 0.1 is kept throughout (it is part of the recipe; Müller et al., 2019).
+* **S1: optimizer and learning rate.** AdamW with lr ∈ {1e-3, 2e-3, 4e-3 (= 2A)}, weight decay 0.05, and SGD with Nesterov momentum 0.9 and weight decay 1e-4 with lr ∈ {0.003, 0.01, 0.03}. AdamW was chosen in Part 1 for training from scratch, but SGD with momentum is the standard optimizer for fine-tuning ImageNet models (Kornblith et al., 2019, use it for all their fine-tuning experiments, FGVC-Aircraft included) and adaptive methods can generalise worse than SGD (Wilson et al., 2017). Li et al. (2020) show that the best fine-tuning learning rate depends on how far the target domain is from ImageNet, so it has to be searched rather than taken from a default. (In AdamW the weight decay is decoupled from the gradient step, Loshchilov & Hutter, 2019, so its value is not comparable with the SGD one.)
+* **S2: learning rate of the new head.** The classifier starts from random weights while the backbone is pretrained: lower layers compute general features, the higher ones are more task-specific (Yosinski et al., 2014), which motivates *discriminative* learning rates (Howard & Ruder, 2018). Head lr = backbone lr vs 10 × backbone lr.
+* **S3: weight decay**: × 1/3, × 1, × 3 the current value.
+* **S4: length of the schedule**: 50, 100 or 150 epochs (warm-up scaled proportionally, at least 2 epochs). A pretrained network fits the training set quickly (see 2A), so a shorter cosine schedule may be enough.
+* **S5: stronger regularisation**: none vs mixup (α = 0.2; Zhang et al., 2018) vs CutMix (α = 1, every batch; Yun et al., 2019). The network reaches ~100 % training accuracy, so mixing images and labels could reduce over-fitting. For mixed training batches the reported training accuracy counts a prediction as correct if it is the label with the larger weight. Label smoothing 0.1 is kept throughout (it is part of the recipe; Müller et al., 2019).
 """))
 cells.append(code("""
 hp_rows, p2b_hp, _ = p2b_search()
@@ -258,7 +258,7 @@ plot_stage({"2A (Part 1 recipe)": p2a_runs, "2B selected hyper-parameters": p2b_
 cells.append(D("p2b"))
 
 cells.append(md("""
-### Part 2B — input shape (pre-processing)
+### Part 2B: input shape (pre-processing)
 
 With the selected hyper-parameters fixed, the shape of the input image is compared on `val`. This is a choice of pre-processing, not of the training hyper-parameters, so it is kept apart from the search above.
 
@@ -267,7 +267,7 @@ A batch is a single tensor, so all images in it must have the same size; a squar
 * **(a) 224 × 224 square centre crop** (used so far).
 * **(b) 224 × 336, aspect-preserving**: evaluation resizes the whole banner-free image to 224 × 336; training uses `RandomResizedCrop((224, 336), scale=(0.25, 1), ratio=(1.2, 1.8))` with the same flip and colour jitter. 1.5 × the pixels of (a).
 
-**Not re-run: larger inputs.** Fine-grained recognition on FGVC-Aircraft is commonly done at 448 px (Lin et al., 2015; Cui et al., 2018), to put more pixels on the small details that separate variants. In the first version of this notebook 448 × 448 inputs with the 2A hyper-parameters reached 80.5 ± 0.5 % on `val` (2A at 224 px: 70.2 %), the largest single improvement we found. With the new hyper-parameters, 448 × 448 and 448 × 672 (4 × and 6 × the pixels of (a), and the same factor in training time) were **not run for lack of time**; that result is only a reference from a different recipe and is not used for any choice below.
+**Not re-run: larger inputs.** Fine-grained recognition on FGVC-Aircraft is commonly done at 448 px (Lin et al., 2015; Cui et al., 2018), to put more pixels on the small details that separate variants. In an earlier experiment, 448 × 448 inputs with the 2A hyper-parameters reached 80.5 ± 0.5 % on `val` (2A at 224 px: 70.2 %), the largest single improvement we found. With the new hyper-parameters, 448 × 448 and 448 × 672 (4 × and 6 × the pixels of (a), and the same factor in training time) were **not run for lack of time**; that result is only a reference from a different recipe and is not used for any choice below.
 """))
 cells.append(code("""
 in_rows, p2b_in, _ = p2b_inputs()
@@ -276,8 +276,8 @@ inp = pd.DataFrame([{"input": r["candidate"], "run": r["run"], "val acc mean (%)
                      "pixels (x 224²)": r["recipe"]["res"] * (r["recipe"]["width"] or r["recipe"]["res"]) / 224 ** 2,
                      "chosen": r["chosen"]} for r in in_rows])
 display(inp.round(2))
-b5, _ = dev_runs({**P2A_RECIPE, "res": 448})  # cached run "dev_p2_b5" of the first version
-print("reference, first version (2A hyper-parameters, 448 x 448): val "
+b5, _ = dev_runs({**P2A_RECIPE, "res": 448})  # earlier experiment (cached run "dev_p2_b5")
+print("reference, earlier experiment (2A hyper-parameters, 448 x 448): val "
       f"{np.mean([r['final_eval_acc'] for r in b5]):.2f} ± {np.std([r['final_eval_acc'] for r in b5]):.2f} %")
 plot_stage({r["candidate"]: r["runs"] for r in in_rows}, "Input shape, with the selected 2B hyper-parameters")
 """))
