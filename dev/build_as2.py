@@ -25,7 +25,7 @@ cells = [info] + list(orig.cells[:2])
 cells.append(md("""
 # Setup
 
-All the code is in this notebook. Every training run stores its history and weights in `results/`; when the notebook is executed again the runs already present there are loaded instead of re-trained (delete the folder to train everything from scratch: the runs add up to about 18 hours on an RTX 5090, measured with 3–6 runs sharing the GPU, so the wall-clock time is much lower).
+All the code is in this notebook. Every training run stores its history and weights in `results/`; when the notebook is executed again the runs already present there are loaded instead of re-trained (delete the folder to train everything from scratch: about 6 hours on one RTX 5090, with 3–6 runs trained in parallel).
 """))
 cells.append(code(seg["setup"]))
 cells.append(md("""
