@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coin label review</title>
+<style>
+:root { --bg:#f6f6f4; --card:#fff; --text:#1d1d1b; --muted:#6b6b66; --line:#e2e2dc;
+        --bad:#c0392b; --warn:#b7791f; --ok:#2f855a; --accent:#2b6cb0; }
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+       background:var(--bg); color:var(--text); }
+header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line);
+         padding:10px 16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+header h1 { font-size:16px; margin:0 12px 0 0; }
+header select, header button, header label { font:inherit; }
+button { padding:5px 10px; border:1px solid var(--line); background:#fafaf8; border-radius:6px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+#progress { color:var(--muted); margin-left:auto; }
+.legend { color:var(--muted); font-size:12px; padding:8px 16px; }
+table { border-collapse:collapse; width:100%; }
+th { text-align:left; font-weight:600; background:#efefea; padding:6px 10px; position:sticky; top:52px; z-index:4; }
+td { vertical-align:top; padding:10px; border-bottom:1px solid var(--line); background:var(--card); }
+td.img img { width:330px; max-width:40vw; border-radius:6px; cursor:zoom-in; display:block; }
+.name { font-weight:600; margin-bottom:4px; }
+.badge { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; margin-left:6px; color:#fff; }
+.b-material,.b-value,.b-count { background:var(--bad); }
+.b-partial { background:var(--warn); }
+.b-agree { background:var(--ok); }
+ol.coins { margin:0; padding-left:22px; }
+ol.coins li { margin:2px 0; }
+.diff { color:var(--bad); font-weight:600; }
+.unk { color:var(--muted); }
+.coin-in { display:grid; grid-template-columns: 26px 1fr; gap:4px 6px; align-items:center; margin-bottom:6px; }
+.coin-in select { font:inherit; padding:3px; }
+.row-actions { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+textarea { width:100%; font:inherit; min-height:34px; }
+.sum { color:var(--muted); font-size:12px; }
+tr.done td { background:#f3faf5; }
+#zoom { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; z-index:10; }
+#zoom img { max-width:96vw; max-height:96vh; }
+</style>
+</head>
+<body>
+<header>
+  <h1>硬币真值复核</h1>
+  <label>筛选
+    <select id="filter">
+      <option value="all">全部 142 张</option>
+      <option value="disagree">两份标注矛盾</option>
+      <option value="partial">手标不完整（无面值/带 ?）</option>
+      <option value="agree">两份一致</option>
+      <option value="todo">尚未复核</option>
+    </select>
+  </label>
+  <button id="fillAgree" title="两份一致的图片直接采用该标注">一致的批量采用</button>
+  <button class="primary" id="export">导出 CSV</button>
+  <button id="importBtn">导入 CSV</button>
+  <input type="file" id="importFile" accept=".csv" hidden>
+  <span id="progress"></span>
+</header>
+<div class="legend">
+  图片已交换红蓝通道并做 3×3 中值滤波（仅为便于观看），白色数字是硬币编号（来自手标坐标）。
+  第 4 列按编号逐枚选择面值，自动保存在本浏览器；完成后点"导出 CSV"。点图片可放大。
+  手标代码：C=铜 G=北欧金 E1=1€ E2=2€，数字为分，? 表示不确定。
+</div>
+<table>
+  <thead><tr><th>图片</th><th>之前的手标</th><th>CSV 标注</th><th>新人工标注</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div id="zoom"><img alt=""></div>
+<script>
+const DATA = __DATA__;
+const VALUES = [1, 2, 5, 10, 20, 50, 100, 200];
+const NAME = v => v == null ? "?" : (v >= 100 ? (v / 100) + " €" : v + " c");
+const KEY = "coin-label-review-v1";
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { store = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} updateProgress(); };
+const disagree = d => ["material", "value", "count"].includes(d.status);
+const STATUS_TXT = { material: "材质矛盾", value: "面值矛盾", count: "数量矛盾", partial: "手标不完整", agree: "一致" };
+
+function isDone(d) { const s = store[d.id]; return s && s.coins && s.coins.every(v => v !== "" && v != null); }
+
+function render() {
+  const f = document.getElementById("filter").value;
+  const tb = document.getElementById("rows");
+  tb.innerHTML = "";
+  for (const d of DATA) {
+    if (f === "disagree" && !disagree(d)) continue;
+    if (f === "partial" && d.status !== "partial") continue;
+    if (f === "agree" && d.status !== "agree") continue;
+    if (f === "todo" && isDone(d)) continue;
+    tb.appendChild(row(d));
+  }
+  updateProgress();
+}
+
+function row(d) {
+  const tr = document.createElement("tr");
+  if (isDone(d)) tr.className = "done";
+  const s = store[d.id] || (store[d.id] = { coins: d.hand.map(() => ""), note: "" });
+  const hand = d.hand.map((l, k) => {
+    const v = d.hand_coin[k], c = d.csv_coin[k];
+    const cls = v == null ? "unk" : (v !== c ? "diff" : "");
+    return `<li class="${cls}">${l}${v != null ? " (" + NAME(v) + ")" : ""}</li>`;
+  }).join("");
+  const csv = d.csv_coin.map((v, k) => {
+    const h = d.hand_coin[k];
+    return `<li class="${h != null && h !== v ? "diff" : ""}">${NAME(v)}</li>`;
+  }).join("");
+  tr.innerHTML = `
+    <td class="img"><div class="name">image_${d.id}<span class="badge b-${d.status}">${STATUS_TXT[d.status]}</span></div>
+      <img loading="lazy" src="img/image_${d.id}.jpg" alt="image_${d.id}"></td>
+    <td><ol class="coins">${hand}</ol></td>
+    <td><ol class="coins">${csv}</ol><div class="sum">原始：${d.csv}（与编号的对应是自动对齐的）</div></td>
+    <td class="new"></td>`;
+  tr.querySelector("img").onclick = e => { const z = document.getElementById("zoom"); z.querySelector("img").src = e.target.src; z.style.display = "flex"; };
+  const cell = tr.querySelector("td.new");
+  const grid = document.createElement("div");
+  d.hand.forEach((_, k) => {
+    const lab = document.createElement("span"); lab.textContent = (k + 1) + ".";
+    const sel = document.createElement("select");
+    sel.innerHTML = `<option value="">—</option>` + VALUES.map(v => `<option value="${v}">${NAME(v)}</option>`).join("") + `<option value="0">不是硬币</option>`;
+    sel.value = s.coins[k] ?? "";
+    sel.onchange = () => { s.coins[k] = sel.value; tr.className = isDone(d) ? "done" : ""; sumEl.textContent = sumTxt(); save(); };
+    const wrap = document.createElement("div"); wrap.className = "coin-in"; wrap.append(lab, sel); grid.appendChild(wrap);
+  });
+  const sumEl = document.createElement("div"); sumEl.className = "sum";
+  const sumTxt = () => { const v = s.coins.filter(x => x !== ""); return `合计 ${v.reduce((a, b) => a + +b, 0)} 分（已填 ${v.length}/${s.coins.length}）`; };
+  sumEl.textContent = sumTxt();
+  const acts = document.createElement("div"); acts.className = "row-actions";
+  const fill = (vals) => { s.coins = vals.map(v => v == null ? "" : String(v)); save(); tr.replaceWith(row(d)); };
+  const b1 = document.createElement("button"); b1.textContent = "用手标"; b1.onclick = () => fill(d.hand_coin);
+  const b2 = document.createElement("button"); b2.textContent = "用 CSV"; b2.onclick = () => fill(d.csv_coin);
+  acts.append(b1, b2);
+  const note = document.createElement("textarea"); note.placeholder = "备注（如：看不清、依据尺寸判断）"; note.value = s.note || "";
+  note.oninput = () => { s.note = note.value; save(); };
+  cell.append(grid, acts, sumEl, note);
+  return tr;
+}
+
+function updateProgress() {
+  const n = DATA.filter(isDone).length;
+  document.getElementById("progress").textContent = `已复核 ${n}/${DATA.length}`;
+}
+
+document.getElementById("filter").onchange = render;
+document.getElementById("fillAgree").onclick = () => {
+  let n = 0;
+  for (const d of DATA) if (d.status === "agree" && !isDone(d)) { store[d.id] = { coins: d.hand_coin.map(String), note: store[d.id]?.note || "" }; n++; }
+  save(); render(); alert(`已采用 ${n} 张两份一致的图片`);
+};
+document.getElementById("export").onclick = () => {
+  const lines = ["image;coin;x;y;value_cent;hand_label;csv_value;note"];
+  for (const d of DATA) {
+    const s = store[d.id] || { coins: [], note: "" };
+    d.hand.forEach((l, k) => {
+      const note = (k === 0 ? (s.note || "") : "").replace(/[;\n]/g, " ");
+      lines.push([`image_${d.id}`, k + 1, d.xy[k][0], d.xy[k][1], s.coins[k] ?? "", l, d.csv_coin[k], note].join(";"));
+    });
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
+  a.download = "coin_labels_reviewed.csv"; a.click();
+};
+document.getElementById("importBtn").onclick = () => document.getElementById("importFile").click();
+document.getElementById("importFile").onchange = async e => {
+  const text = await e.target.files[0].text();
+  for (const line of text.trim().split("\n").slice(1)) {
+    const [img, k, , , v, , , note] = line.split(";");
+    const id = +img.split("_")[1], d = DATA.find(x => x.id === id);
+    if (!d) continue;
+    const s = store[id] || (store[id] = { coins: d.hand.map(() => ""), note: "" });
+    s.coins[+k - 1] = v; if (+k === 1) s.note = note || "";
+  }
+  save(); render();
+};
+document.getElementById("zoom").onclick = e => e.currentTarget.style.display = "none";
+render();
+</script>
+</body>
+</html>
